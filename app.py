@@ -6,6 +6,9 @@ Data: put Reviews.csv (Amazon Fine Food Reviews) next to this file, or set the
       RECOMIND_DATA environment variable, or upload it in the sidebar.
       With no data found the app runs on a small synthetic demo catalogue.
 """
+import requests
+from PIL import Image
+from io import BytesIO
 import streamlit as st
 from huggingface_hub import hf_hub_download
 HF_REPO_ID = "SSarah15/amazon-reviews-dataset"
@@ -327,12 +330,37 @@ def stars(r):
 
 
 def tile(M, i, h=120):
-    hue = int(hashlib.md5(M.pids[i].encode()).hexdigest()[:4], 16) % 360
-    emoji = M.cats[i].split(" ")[0]
-    st.markdown(
-        f"<div style='background:linear-gradient(135deg,hsl({hue},70%,90%),hsl({(hue+40)%360},70%,80%));"
-        f"border-radius:12px;height:{h}px;display:flex;align-items:center;justify-content:center;font-size:{h//2}px'>{emoji}</div>",
-        unsafe_allow_html=True)
+    title = str(M.titles[i]).lower()
+    category = str(M.cats[i]).lower()
+
+    # Choose a food image based on the product name
+    if any(x in title for x in ["coffee", "espresso"]):
+        image = "coffee"
+    elif any(x in title for x in ["tea", "chai"]):
+        image = "tea"
+    elif any(x in title for x in ["cookie", "biscuit"]):
+        image = "cookies"
+    elif any(x in title for x in ["chocolate", "cocoa"]):
+        image = "chocolate"
+    elif any(x in title for x in ["peanut butter", "peanut"]):
+        image = "peanut butter"
+    elif any(x in title for x in ["cereal", "granola", "oatmeal"]):
+        image = "breakfast cereal"
+    elif any(x in title for x in ["honey", "jam"]):
+        image = "honey jar"
+    elif any(x in title for x in ["sauce", "ketchup"]):
+        image = "food sauce"
+    elif any(x in title for x in ["pasta", "noodle"]):
+        image = "pasta"
+    elif any(x in title for x in ["soup", "broth"]):
+        image = "soup"
+    else:
+        image = "packaged gourmet food product"
+
+    st.image(
+        f"https://placehold.co/400x250?text={image.replace(' ', '+')}",
+        width="stretch"
+    )
 
 
 def open_product(i):
