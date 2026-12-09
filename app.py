@@ -329,38 +329,81 @@ def stars(r):
     return "★" * f + "☆" * (5 - f)
 
 
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def get_food_image(product_name, category, access_key):
+    """Search Unsplash for a product-related food photograph."""
+
+    headers = {
+        "Authorization": f"Client-ID {access_key}"
+    }
+
+    queries = [
+        f"{product_name} packaged food",
+        f"{category} food product"
+    ]
+
+    for query in queries:
+        try:
+            response = requests.get(
+                "https://api.unsplash.com/search/photos",
+                headers=headers,
+                params={
+                    "query": query,
+                    "per_page": 1,
+                    "orientation": "squarish"
+                },
+                timeout=15
+            )
+            response.raise_for_status()
+
+            results = response.json().get("results", [])
+
+            if results:
+                photo = results[0]
+
+                return {
+                    "image": photo["urls"]["small"],
+                    "photographer": photo["user"]["name"],
+                    "photo_link": photo["links"]["html"],
+                    "profile_link": photo["user"]["links"]["html"]
+                }
+
+        except requests.RequestException:
+            continue
+
+    return None
+
+
 def tile(M, i, h=120):
-    title = str(M.titles[i]).lower()
-    category = str(M.cats[i]).lower()
+    product_name = str(M.titles[i])
+    category = str(M.cats[i])
 
-    # Choose a food image based on the product name
-    if any(x in title for x in ["coffee", "espresso"]):
-        image = "coffee"
-    elif any(x in title for x in ["tea", "chai"]):
-        image = "tea"
-    elif any(x in title for x in ["cookie", "biscuit"]):
-        image = "cookies"
-    elif any(x in title for x in ["chocolate", "cocoa"]):
-        image = "chocolate"
-    elif any(x in title for x in ["peanut butter", "peanut"]):
-        image = "peanut butter"
-    elif any(x in title for x in ["cereal", "granola", "oatmeal"]):
-        image = "breakfast cereal"
-    elif any(x in title for x in ["honey", "jam"]):
-        image = "honey jar"
-    elif any(x in title for x in ["sauce", "ketchup"]):
-        image = "food sauce"
-    elif any(x in title for x in ["pasta", "noodle"]):
-        image = "pasta"
-    elif any(x in title for x in ["soup", "broth"]):
-        image = "soup"
-    else:
-        image = "packaged gourmet food product"
+    try:
+        access_key = st.secrets["UNSPLASH_ACCESS_KEY"]
 
-    st.image(
-        f"https://placehold.co/400x250?text={image.replace(' ', '+')}",
-        width="stretch"
-    )
+        photo = get_food_image(
+            product_name,
+            category,
+            access_key
+        )
+
+        if photo:
+            st.image(
+                photo["image"],
+                width="stretch"
+            )
+
+            st.caption(
+                f'Photo by [{photo["photographer"]}]'
+                f'({photo["profile_link"]}?utm_source=RecoMind&utm_medium=referral)'
+                f' on [Unsplash]({photo["photo_link"]}?utm_source=RecoMind&utm_medium=referral)'
+            )
+        else:
+            st.info("No matching product photo found.")
+
+    except Exception:
+        st.info("Product image unavailable.")
 
 
 def open_product(i):
