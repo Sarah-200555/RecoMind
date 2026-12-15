@@ -1,10 +1,5 @@
 """
 RecoMind - Amazon Fine Food Reviews storefront with explainable hybrid recommendations.
-
-Run:  streamlit run app.py
-Data: put Reviews.csv (Amazon Fine Food Reviews) next to this file, or set the
-      RECOMIND_DATA environment variable, or upload it in the sidebar.
-      With no data found the app runs on a small synthetic demo catalogue.
 """
 import requests
 from PIL import Image
