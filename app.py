@@ -349,8 +349,23 @@ def stars(r):
     f = int(round(r))
     return "★" * f + "☆" * (5 - f)
 
+@st.cache_data(ttl=86400, show_spinner=False)
+def amazon_image(pid):
+    url = f"https://images-na.ssl-images-amazon.com/images/P/{pid}.01._SCLZZZZZZZ_.jpg"
+    try:
+        r = requests.get(url, timeout=5)
+        # a missing image comes back as a tiny blank file
+        if r.ok and len(r.content) > 1000:
+            return r.content
+    except requests.RequestException:
+        pass
+    return None
 
 def tile(M, i, h=120):
+    img = amazon_image(M.pids[i])
+    if img:
+    st.image(img, width="stretch")
+    return
     emoji = M.cats[i].split()[0]
     hue = sum(map(ord, M.cats[i])) * 7 % 360
     start, end = f"hsl({hue},55%,30%)", f"hsl({hue},60%,50%)"
