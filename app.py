@@ -363,14 +363,17 @@ def amazon_image(pid):
 
 def tile(M, i, h=120):
     img = amazon_image(M.pids[i])
-if img:
-    st.image(img, width="stretch")
-return
+
+    if img:
+        st.image(img, width="stretch")
+        return
+
     emoji = M.cats[i].split()[0]
     hue = sum(map(ord, M.cats[i])) * 7 % 360
     start, end = f"hsl({hue},55%,30%)", f"hsl({hue},60%,50%)"
-    initials = "".join(w[0] for w in str(M.titles[i]).split()[:2] if w[0].isalnum()).upper()
-
+    initials = "".join(
+        w[0] for w in str(M.titles[i]).split()[:2] if w[0].isalnum()
+    ).upper()
     mentioned = [a for a in np.argsort(-M.asp_cnt[i])[:2] if M.asp_cnt[i][a] > 0]
     chips = "".join(
         f"<span style='background:rgba(0,0,0,.3);border-radius:10px;padding:2px 8px;margin:2px'>"
