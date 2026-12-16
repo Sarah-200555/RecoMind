@@ -40,18 +40,34 @@ ASPECTS = {
 ASPECT_NAMES = list(ASPECTS)
 ASPECT_RE = {a: re.compile(r"\b(" + "|".join(k) + r")\b") for a, k in ASPECTS.items()}
 
-CATEGORIES = {
-    "☕ Coffee": ["coffee", "espresso", "roast", "k-cup", "brew"],
-    "🍵 Tea": ["tea", "matcha", "chai", "herbal"],
-    "🍫 Chocolate & Candy": ["chocolate", "candy", "cocoa", "caramel", "gummy", "licorice"],
-    "🍪 Snacks & Cookies": ["cookie", "chips", "snack", "cracker", "popcorn", "bar", "granola"],
-    "🐶 Pet Food": ["dog", "cat", "pet", "kitten", "puppy", "treats"],
-    "🍝 Pasta & Sauces": ["pasta", "sauce", "noodle", "soup", "rice", "oil", "vinegar"],
-    "🥣 Breakfast": ["cereal", "oatmeal", "pancake", "syrup", "honey", "jam"],
-    "🧂 Spices": ["spice", "pepper", "salt", "seasoning", "curry", "sugar"],
-    "🥤 Drinks": ["juice", "soda", "water", "drink", "lemonade", "coconut"],
-}
+CATEGORIES = {name: words.split(",") for name, words in {
+    "☕ Coffee": "coffee,espresso,k-cup,decaf",
+    "🍵 Tea": "tea,teabag,matcha,chai",
+    "🍫 Chocolate": "chocolate,cocoa",
+    "🍬 Candy": "candy,candies,gummy,gummies,licorice,lollipop",
+    "🍪 Cookies": "cookie,biscuit,wafer",
+    "🥨 Chips & Crackers": "chip,cracker,pretzel,popcorn",
+    "🥜 Nuts": "nut,almond,cashew,peanut,pistachio",
+    "🍇 Dried Fruit": "raisin,apricot,cranberry,dried fruit",
+    "💪 Bars": "granola bar,protein bar,energy bar,snack bar",
+    "🥣 Cereal & Oats": "cereal,oatmeal,oats,granola,muesli",
+    "🍞 Bread & Baking": "bread,flour,baking,cake mix,pancake mix",
+    "🧈 Butter & Spreads": "peanut butter,almond butter,spread,jam,jelly",
+    "🍯 Honey & Sweeteners": "honey,syrup,stevia,sweetener,agave",
+    "🍝 Pasta & Noodles": "pasta,noodle,ramen,spaghetti",
+    "🍚 Rice & Grains": "rice,quinoa,lentil,grain",
+    "🍲 Soup": "soup,broth,bouillon",
+    "🥫 Sauces": "sauce,ketchup,mustard,salsa,dressing",
+    "🫒 Oil & Vinegar": "olive oil,coconut oil,vinegar",
+    "🧂 Spices": "spice,seasoning,curry,cinnamon",
+    "🧃 Juice": "juice,lemonade,smoothie",
+    "🥤 Soda & Drinks": "soda,soft drink,energy drink,sparkling water,coconut water",
+    "🍼 Baby Food": "baby food,infant formula,toddler",
+    "🐶 Dog Food": "dog,puppy,puppies",
+    "🐱 Cat Food": "cat,kitten",
+}.items()}
 DEFAULT_CAT = "🛒 Gourmet Foods"
+
 GENERIC = set("""product products like good great love just taste tastes amazon buy bought really best use used time
 one get got would also much well will very little make made even better ordered order price review reviews
 food flavor flavors tried try five stars star item items""".split())
@@ -202,6 +218,7 @@ def minmax(x, mask=None):
 @st.cache_resource(show_spinner="Building recommender (TF-IDF, PureSVD, aspect sentiment)…")
 def build_model(key, top_n, min_reviews, _reviews):
     df = _reviews
+    df = df.drop_duplicates([c for c in ("UserId", "Time", "Text") if c in df])
     counts = df.groupby("ProductId").size()
     keep = counts[counts >= min_reviews].sort_values(ascending=False).head(top_n).index
     df = df[df.ProductId.isin(keep)].copy()
@@ -243,12 +260,12 @@ def build_model(key, top_n, min_reviews, _reviews):
                 break
         titles.append(" ".join(w.capitalize() for w in words) or f"Product {pids[i]}")
         d = docs.iloc[i]
-        best, bs = DEFAULT_CAT, 0
-        for c, kws in CATEGORIES.items():
-            s = sum(len(re.findall(r"\b" + k, d)) for k in kws)
-            if s > bs:
-                best, bs = c, s
-        cats.append(best)
+        summ = " ".join(df.loc[df.pi == i, "Summary"].astype(str)).lower()
+        hits = {c: sum(len(re.findall(rf"\b{k}(?:s|es)?\b", d)) +
+                       3 * len(re.findall(rf"\b{k}(?:s|es)?\b", summ)) for k in kws)
+                for c, kws in CATEGORIES.items()}
+        best = max(hits, key=hits.get)
+        cats.append(best if hits[best] >= 3 else DEFAULT_CAT)
     if "ProductName" in df:
         nm = df.groupby("pi").ProductName.first().reindex(range(n))
         titles = [nm.iloc[i] if isinstance(nm.iloc[i], str) else titles[i] for i in range(n)]
@@ -312,9 +329,18 @@ def recommend(M, s, weights, top_k):
     w = {k: v / tot for k, v in weights.items()}
     score = sum(w[k] * norm[k] for k in w)
     score[~mask] = -1
-    top = np.argsort(-score)[:top_k]
-    return top, raw, norm, w, score
 
+    # re-rank: favour the same category, penalise near-identical picks
+    pool = [int(j) for j in np.argsort(-score)[:100] if mask[j]]
+    top = []
+    while pool and len(top) < top_k:
+        best = max(pool, key=lambda j: score[j]
+                   + 0.15 * (M.cats[j] == M.cats[s])
+                   - 0.30 * max((M.content[j, t] for t in top), default=0))
+        top.append(best)
+        pool.remove(best)
+    return np.array(top), raw, norm, w, score
+   
 
 # --------------------------------------------------------------------------
 # UI helpers
@@ -323,18 +349,11 @@ def stars(r):
     f = int(round(r))
     return "★" * f + "☆" * (5 - f)
 
-GRADIENTS = {
-    "☕": ("#6F4E37", "#B08968"), "🍵": ("#2D6A4F", "#74C69D"),
-    "🍫": ("#5C3A21", "#C2703D"), "🍪": ("#B5651D", "#E9B44C"),
-    "🐶": ("#3A6EA5", "#7FB2E5"), "🍝": ("#9B2226", "#E76F51"),
-    "🥣": ("#C98A00", "#F4C95D"), "🧂": ("#7F4F24", "#BC6C25"),
-    "🥤": ("#0077B6", "#48CAE4"), "🛒": ("#495057", "#868E96"),
-}
-
 
 def tile(M, i, h=120):
     emoji = M.cats[i].split()[0]
-    start, end = GRADIENTS.get(emoji, GRADIENTS["🛒"])
+    hue = sum(map(ord, M.cats[i])) * 7 % 360
+    start, end = f"hsl({hue},55%,30%)", f"hsl({hue},60%,50%)"
     initials = "".join(w[0] for w in str(M.titles[i]).split()[:2] if w[0].isalnum()).upper()
 
     mentioned = [a for a in np.argsort(-M.asp_cnt[i])[:2] if M.asp_cnt[i][a] > 0]
