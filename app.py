@@ -326,80 +326,37 @@ def stars(r):
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
-def get_food_image(product_name, category, access_key):
-    """Search Unsplash for a product-related food photograph."""
-
-    headers = {
-        "Authorization": f"Client-ID {access_key}"
-    }
-
-    queries = [
-        f"{product_name} packaged food",
-        f"{category} food product"
-    ]
-
-    for query in queries:
-        try:
-            response = requests.get(
-                "https://api.unsplash.com/search/photos",
-                headers=headers,
-                params={
-                    "query": query,
-                    "per_page": 1,
-                    "orientation": "squarish"
-                },
-                timeout=15
-            )
-            response.raise_for_status()
-
-            results = response.json().get("results", [])
-
-            if results:
-                photo = results[0]
-
-                return {
-                    "image": photo["urls"]["small"],
-                    "photographer": photo["user"]["name"],
-                    "photo_link": photo["links"]["html"],
-                    "profile_link": photo["user"]["links"]["html"]
-                }
-
-        except requests.RequestException:
-            continue
-
-    return None
+GRADIENTS = {
+    "☕": ("#6F4E37", "#B08968"), "🍵": ("#2D6A4F", "#74C69D"),
+    "🍫": ("#5C3A21", "#C2703D"), "🍪": ("#B5651D", "#E9B44C"),
+    "🐶": ("#3A6EA5", "#7FB2E5"), "🍝": ("#9B2226", "#E76F51"),
+    "🥣": ("#C98A00", "#F4C95D"), "🧂": ("#7F4F24", "#BC6C25"),
+    "🥤": ("#0077B6", "#48CAE4"), "🛒": ("#495057", "#868E96"),
+}
 
 
 def tile(M, i, h=120):
-    product_name = str(M.titles[i])
-    category = str(M.cats[i])
+    emoji = M.cats[i].split()[0]
+    start, end = GRADIENTS.get(emoji, GRADIENTS["🛒"])
+    initials = "".join(w[0] for w in str(M.titles[i]).split()[:2] if w[0].isalnum()).upper()
 
-    try:
-        access_key = st.secrets["UNSPLASH_ACCESS_KEY"]
+    mentioned = [a for a in np.argsort(-M.asp_cnt[i])[:2] if M.asp_cnt[i][a] > 0]
+    chips = "".join(
+        f"<span style='background:rgba(0,0,0,.3);border-radius:10px;padding:2px 8px;margin:2px'>"
+        f"{'👍' if M.asp_sent[i][a] >= 0.05 else '👎' if M.asp_sent[i][a] <= -0.05 else '➖'} "
+        f"{ASPECT_NAMES[a]}</span>"
+        for a in mentioned
+    )
 
-        photo = get_food_image(
-            product_name,
-            category,
-            access_key
-        )
-
-        if photo:
-            st.image(
-                photo["image"],
-                width="stretch"
-            )
-
-            st.caption(
-                f'Photo by [{photo["photographer"]}]'
-                f'({photo["profile_link"]}?utm_source=RecoMind&utm_medium=referral)'
-                f' on [Unsplash]({photo["photo_link"]}?utm_source=RecoMind&utm_medium=referral)'
-            )
-        else:
-            st.info("No matching product photo found.")
-
-    except Exception:
-        st.info("Product image unavailable.")
-
+    st.markdown(
+        f"<div style='height:{h}px;border-radius:10px;margin-bottom:8px;color:white;"
+        f"background:linear-gradient(135deg,{start},{end});display:flex;flex-direction:column;"
+        f"align-items:center;justify-content:center'>"
+        f"<div style='font-size:36px;line-height:1.2'>{emoji}</div>"
+        f"<div style='font-weight:700;letter-spacing:2px'>{initials}</div>"
+        f"<div style='font-size:11px;text-align:center'>{chips}</div></div>",
+        unsafe_allow_html=True,
+    )
 
 def open_product(i):
     st.session_state.pid = i
