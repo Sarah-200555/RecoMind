@@ -363,9 +363,9 @@ def amazon_image(pid):
 
 def tile(M, i, h=120):
     img = amazon_image(M.pids[i])
-    if img:
+if img:
     st.image(img, width="stretch")
-    return
+return
     emoji = M.cats[i].split()[0]
     hue = sum(map(ord, M.cats[i])) * 7 % 360
     start, end = f"hsl({hue},55%,30%)", f"hsl({hue},60%,50%)"
