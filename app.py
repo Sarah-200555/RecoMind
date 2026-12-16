@@ -323,9 +323,6 @@ def stars(r):
     f = int(round(r))
     return "★" * f + "☆" * (5 - f)
 
-
-
-@st.cache_data(ttl=86400, show_spinner=False)
 GRADIENTS = {
     "☕": ("#6F4E37", "#B08968"), "🍵": ("#2D6A4F", "#74C69D"),
     "🍫": ("#5C3A21", "#C2703D"), "🍪": ("#B5651D", "#E9B44C"),
